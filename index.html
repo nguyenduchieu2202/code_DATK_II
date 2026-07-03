@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IoT Mesh Dashboard</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/paho-mqtt/1.0.1/mqttws31.min.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #1e1e2f;
+            color: white;
+            text-align: center;
+            padding: 50px 20px;
+            margin: 0;
+        }
+        .card {
+            background: #2a2a40;
+            border-radius: 20px;
+            padding: 40px 20px;
+            max-width: 450px;
+            margin: 0 auto;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+        h1 { 
+            font-size: 24px; 
+            color: #00e5ff; 
+            margin-bottom: 30px;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+        
+        /* Bố cục chia đôi màn hình cho 2 thông số */
+        .metrics-container {
+            display: flex;
+            justify-content: space-around;
+            margin-bottom: 30px;
+        }
+        .metric-box {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .label {
+            font-size: 16px;
+            color: #a4b0be;
+            margin-bottom: 10px;
+            text-transform: uppercase;
+        }
+        
+        /* Chỉnh màu Nhiệt độ (Đỏ) */
+        .temp-display {
+            font-size: 50px;
+            font-weight: bold;
+            color: #ff4757;
+            text-shadow: 0 0 20px rgba(255, 71, 87, 0.5);
+        }
+        
+        /* Chỉnh màu Độ ẩm (Xanh dương) */
+        .hum-display {
+            font-size: 50px;
+            font-weight: bold;
+            color: #1e90ff;
+            text-shadow: 0 0 20px rgba(30, 144, 255, 0.5);
+        }
+
+        .unit {
+            font-size: 24px;
+            color: #ffffff;
+        }
+        .status { font-size: 14px; color: #a4b0be; margin-top: 20px;}
+        .connected { color: #2ed573; font-weight: bold; }
+        .disconnected { color: #ff4757; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <div class="card">
+        <h1>PHÒNG 101</h1>
+        
+        <div class="metrics-container">
+            <div class="metric-box">
+                <div class="label">Nhiệt độ</div>
+                <div class="temp-display">
+                    <span id="temp-value">--</span><span class="unit">°C</span>
+                </div>
+            </div>
+
+            <div class="metric-box">
+                <div class="label">Độ ẩm</div>
+                <div class="hum-display">
+                    <span id="hum-value">--</span><span class="unit">%</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="status">Trạng thái: <span id="status-text" class="disconnected">Đang chờ kết nối...</span></div>
+    </div>
+
+    <script>
+        // 1. Cấu hình thông số Mosquitto
+        const broker_ip = "192.168.137.1";
+        const broker_port = 9001;
+        const topic = "bkhn/iot/test";
+        
+        const client_id = "WebApp_" + Math.random().toString(16).substr(2, 8);
+        const client = new Paho.MQTT.Client(broker_ip, broker_port, client_id);
+
+        // 2. Hàm xử lý mất kết nối
+        client.onConnectionLost = function(responseObject) {
+            document.getElementById("status-text").innerText = "Mất kết nối!";
+            document.getElementById("status-text").className = "disconnected";
+            console.log("Connection Lost: " + responseObject.errorMessage);
+        };
+
+        // 3. HÀM XỬ LÝ DỮ LIỆU ĐỔ VỀ TỪ MQTT
+        client.onMessageArrived = function(message) {
+            console.log("Nhận dữ liệu nguyên bản: " + message.payloadString);
+            
+            // Dữ liệu từ ESP gửi lên có dạng: "31 C | 65 %"
+            let payload = message.payloadString;
+            
+            // Kiểm tra xem chuỗi có chứa dấu "|" không
+            if (payload.includes("|")) {
+                // Tách chuỗi làm 2 phần
+                let parts = payload.split("|");
+                
+                // Lọc bỏ các chữ cái thừa (C, %), chỉ lấy phần số
+                let tempStr = parts[0].replace("C", "").trim();
+                let humStr = parts[1].replace("%", "").trim();
+                
+                // Đẩy số vào 2 ô hiển thị tương ứng
+                document.getElementById("temp-value").innerText = tempStr;
+                document.getElementById("hum-value").innerText = humStr;
+            }
+        };
+
+        // 4. Hàm thực hiện kết nối
+        const options = {
+            timeout: 3,
+            onSuccess: function() {
+                console.log("Kết nối Broker thành công!");
+                document.getElementById("status-text").innerText = "Đã kết nối";
+                document.getElementById("status-text").className = "connected";
+                // Đăng ký lắng nghe Topic
+                client.subscribe(topic);
+            },
+            onFailure: function(message) {
+                console.log("Lỗi kết nối: " + message.errorMessage);
+                document.getElementById("status-text").innerText = "Kết nối thất bại!";
+            }
+        };
+
+        // Kích hoạt chạy kết nối
+        client.connect(options);
+    </script>
+</body>
+</html>
